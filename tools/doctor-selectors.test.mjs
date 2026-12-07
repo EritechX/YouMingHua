@@ -57,6 +57,14 @@ const brokenHome = resultFor("home", ["shell-main", "left-panel", "header-tint",
 assert.equal(brokenHome.pass, false);
 assert.equal(brokenHome.exitCode, 1);
 
+const workHits = ["shell-main", "left-panel", "header-tint", "work-home-route", "home-route-css"];
+const workHome = resultFor("home", workHits);
+assert.equal(workHome.pass, true);
+assert.equal(workHome.tiers.L1.find(({ key }) => key === "home-icon").satisfiedBy, "work-home-route");
+assert.equal(resultFor("home", workHits.filter((key) => key !== "header-tint")).pass, false);
+assert.equal(resultFor("home", workHits.filter((key) => key !== "home-route-css")).pass, false);
+assert.equal(resultFor("home", workHits.filter((key) => key !== "work-home-route")).pass, false);
+
 const settings = resultFor("settings", ["settings-panel"]);
 assert.equal(settings.pass, true);
 assert.equal(settings.tiers.L1.length, 0, "Settings must not inherit home/all L1 requirements");

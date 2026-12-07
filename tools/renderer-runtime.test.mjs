@@ -749,6 +749,74 @@ export async function runRendererRuntimeTest(assetRoot) {
   assert.equal(home.partFixtures.main.closest('[data-app-shell-active-page="false"]'), null,
     "The original Home fixture retains legacy DOM without active-page markers.");
 
+  const workHome = makeFixture();
+  const workRouteSelector = '[data-rail-home-surface="home"] main[data-app-shell-main-surface] [role="main"]';
+  const workQuery = workHome.document.querySelectorAll;
+  workHome.document.body.setAttribute("data-rail-home-surface", "home");
+  workHome.document.querySelectorAll = (selector) => {
+    if (selector === '[data-testid="home-icon"]'
+      || selector === '[role="main"]:has([data-testid="home-icon"])') return [];
+    if (selector === workRouteSelector) return workHome.document.body.getAttribute("data-rail-home-surface") === "home"
+      ? [workHome.partFixtures.home] : [];
+    return workQuery(selector);
+  };
+  vm.runInNewContext(workHome.payloadFor(), workHome.context);
+  const workState = workHome.window.__CODEX_DREAM_SKIN_STATE__;
+  assert.equal(workState.scope.baseState, "home");
+  assert.equal(workState.scope.level, "L1");
+  assert.equal(workHome.partFixtures.home.getAttribute("data-ds-part"), "home");
+  const switchWorkRouteAttribute = (value) => {
+    const target = workHome.document.body;
+    const attributeName = "data-rail-home-surface";
+    const oldValue = target.getAttribute(attributeName);
+    if (value === null) target.removeAttribute(attributeName);
+    else target.setAttribute(attributeName, value);
+    // Deliver only mutations the real observer subscribed to. Direct ensure()
+    // would hide a missing attributeFilter entry during DOM-reusing navigation.
+    for (const observer of workHome.observers) {
+      if (observer.observations.some(({ target: observed, options }) =>
+        options.attributes && (observed === target || options.subtree && observed.contains(target))
+        && (!options.attributeFilter || options.attributeFilter.includes(attributeName)))) {
+        observer.callback([{ type: "attributes", attributeName, oldValue, target }]);
+      }
+    }
+    workHome.flushTimers(80);
+  };
+  switchWorkRouteAttribute(null);
+  assert.equal(workState.scope.baseState, "thread",
+    "Removing the modern home anchor must restore thread scope");
+  assert.equal(workHome.partFixtures.home.getAttribute("data-ds-part"), null);
+
+  switchWorkRouteAttribute("home");
+  assert.equal(workState.scope.baseState, "home",
+    "Attribute-only Work navigation must restore home scope without rebuilding the DOM");
+  assert.equal(workHome.partFixtures.home.getAttribute("data-ds-part"), "home");
+  assert.equal(workState.metrics.routePasses, 3);
+  workHome.document.querySelectorAll = (selector) => {
+    if (selector.startsWith("header:is(")) return [];
+    if (selector === '[data-testid="home-icon"]'
+      || selector === '[role="main"]:has([data-testid="home-icon"])') return [];
+    if (selector === workRouteSelector) return [workHome.partFixtures.home];
+    return workQuery(selector);
+  };
+  workState.ensure({ scope: true, parts: true });
+  assert.equal(workState.scope.level, "L0",
+    "Modern Home must still fail readiness when a required header is absent");
+  assert.ok(workState.scope.missingL1.includes("header-tint"));
+
+  const cachedWork = makeFixture({ cachedPages: true });
+  const cachedWorkQuery = cachedWork.document.querySelectorAll;
+  cachedWork.document.querySelectorAll = (selector) => {
+    if (selector === '[data-testid="home-icon"]'
+      || selector === '[role="main"]:has([data-testid="home-icon"])') return [];
+    if (selector === workRouteSelector) return [cachedWork.partFixtures.home];
+    return cachedWorkQuery(selector);
+  };
+  vm.runInNewContext(cachedWork.payloadFor(), cachedWork.context);
+  assert.equal(cachedWork.window.__CODEX_DREAM_SKIN_STATE__.scope.baseState, "thread",
+    "Retained inactive Work Home must not override the active conversation");
+  assert.equal(cachedWork.partFixtures.home.getAttribute("data-ds-part"), null);
+
   const cached = makeFixture({ cachedPages: true });
   vm.runInNewContext(cached.payloadFor(), cached.context);
   const cachedState = cached.window.__CODEX_DREAM_SKIN_STATE__;

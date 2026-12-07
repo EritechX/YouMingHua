@@ -111,7 +111,7 @@ assert.deepEqual(diagnostic.failed, failedChecks);
 // verification must use it when the stricter home-route selector is late.
 assert.match(
   injectorSource,
-  /const home = firstVisible\(\$\{selectorLiteral\("home-route"\)\}\) \?\? homeRoute;/,
+  /const home = firstVisible\(\$\{selectorLiteral\("home-route"\)\}\) \?\?\s*firstVisible\(\$\{selectorLiteral\("work-home-route"\)\}\) \?\? homeRoute;/,
   "Home verification must fall back to the already-resolved semantic home route (#306).",
 );
 assert.equal(
